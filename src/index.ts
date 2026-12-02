@@ -11,6 +11,7 @@ import { fetchGatewayModelsFrom } from "./discovery.js";
 import { purgeLegacyFileCache } from "./cache.js";
 import { toV1Models } from "./model.js";
 import { normalizeKey, providerApiKey, resolveApiKey } from "./auth.js";
+import { IMAGE_TOOL_DESCRIPTION, IMAGE_TOOL_NAME, imageModelIDs, runImageTool } from "./image-tool.js";
 
 interface RuroutOptions {
   baseURL?: string;
@@ -113,6 +114,8 @@ async function ruroutPlugin(input: PluginInput, rawOpts?: RuroutOptions): Promis
   let connectedKey = "";
   let discoveryKey = "";
   const activeApiKey = () => discoveryKey || connectedKey || normalizeKey(process.env.RUROUT_API_KEY);
+  // Image-output models of the discovered inventory, for the image tool.
+  let imageModels: string[] = [];
   return {
     async config(config: Config) {
       const root = config as AnyRecord;
@@ -161,6 +164,7 @@ async function ruroutPlugin(input: PluginInput, rawOpts?: RuroutOptions): Promis
       if (failoverEnabled) failover.noteDiscovery(built.baseURL);
       provider.name = built.keyLabel ? `RuRout ${built.keyLabel}` : PROVIDER_NAME;
       provider.models = built.models;
+      imageModels = imageModelIDs(built.models);
       await log(input, "info", `[rurout] discovered ${Object.keys(built.models).length} models`);
     },
 
@@ -204,52 +208,39 @@ async function ruroutPlugin(input: PluginInput, rawOpts?: RuroutOptions): Promis
       },
     } satisfies AuthHook,
     tool: {
-      generate_image: tool({
-        description: "Generate an image with a RuRout image model available for your key and save it locally.",
+      [IMAGE_TOOL_NAME]: tool({
+        description: IMAGE_TOOL_DESCRIPTION,
         args: {
-          prompt: tool.schema.string().describe("Text description of the image to generate."),
-          model: tool.schema.string().optional().describe("Image generation model (e.g. 'gpt-image-2', 'gemini-3.1-flash-image'; must be listed for your key). Default: 'gpt-image-2'."),
-          size: tool.schema.string().optional().describe("Size, e.g. '1024x1024'."),
-          output_path: tool.schema.string().optional().describe("Local path to save the generated image file."),
+          prompt: tool.schema.string().describe("What to draw, or what to change in the given images."),
+          model: tool.schema.string().describe("RuRout image model ID."),
+          images: tool.schema.array(tool.schema.string()).optional().describe("Project paths of PNG, JPEG or WebP images to edit or use as references. Omit to generate a new image."),
+          size: tool.schema.string().optional().describe("Image size, e.g. 1024x1024, 1536x1024 or 1024x1536 for GPT image models."),
+          quality: tool.schema.string().optional().describe("Image quality, e.g. low, medium, high or auto for GPT image models."),
+          output_path: tool.schema.string().optional().describe("Where to save the image, relative to the project. Defaults to rurout-image-<timestamp> in the project root. The extension follows the format the model returned."),
         },
-        async execute(args) {
-          const authKey = activeApiKey();
-          if (!authKey) return "No RuRout API key: run /connect rurout first.";
-          const model = args.model || "gpt-image-2";
-          const size = args.size || "1024x1024";
-          const prompt = args.prompt;
-          const { mkdir, writeFile } = await import("node:fs/promises");
-          const { dirname, resolve } = await import("node:path");
-          // Relative paths are resolved against the project, not the server's cwd.
-          const outputPath = resolve(input.directory, args.output_path || `image_${Date.now()}.png`);
-
-          const endpoint = baseURL.endsWith("/v1")
-            ? `${baseURL}/images/generations`
-            : `${baseURL}/v1/images/generations`;
-          const res = await failover.fetch(endpoint, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${authKey}`,
+        async execute(args, context) {
+          const result = await runImageTool(
+            {
+              directory: context.directory,
+              getKey: async () => activeApiKey(),
+              getBaseURL: () => baseURL,
+              getModels: () => imageModels,
+              fetch: failover.fetch,
+              // Same permission as OpenCode's own write tool.
+              authorizeWrite: (path) => context.ask({ permission: "edit", patterns: [path], always: ["*"], metadata: {} }),
             },
-            body: JSON.stringify({
-              model,
-              prompt,
-              size,
-              response_format: "b64_json",
-            }),
-          });
-          if (!res.ok) {
-            return `Image generation failed (${res.status}): ${await res.text()}`;
-          }
-          const data = (await res.json()) as any;
-          const imgItem = data?.data?.[0];
-          if (imgItem?.b64_json) {
-            await mkdir(dirname(outputPath), { recursive: true });
-            await writeFile(outputPath, Buffer.from(imgItem.b64_json, "base64"));
-            return `Image generated and saved to ${outputPath}`;
-          }
-          return `Image generation result: ${JSON.stringify(imgItem)}`;
+            args,
+            context.abort,
+          );
+          const text = result.content.find((part) => part.type === "text")?.text ?? "";
+          if (result.metadata.error) throw new Error(text);
+          return {
+            title: String(result.metadata.path),
+            output: text,
+            metadata: result.metadata,
+            attachments: result.content.flatMap((part) =>
+              part.type === "file" ? [{ type: "file" as const, mime: part.mime, url: part.uri, filename: part.name }] : []),
+          };
         },
       }),
     },
