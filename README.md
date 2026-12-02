@@ -120,6 +120,18 @@ failover.
   `/connect`), OpenCode does not call the `auth` loader, so only discovery
   fails over; store the key with `/connect rurout` for request failover.
 
+## Images: the `generate_image` tool
+
+The plugin adds a `generate_image` tool to OpenCode. Ask the agent to draw something, or to change an image in the project ("make the background of assets/logo.png transparent"), and it calls the tool:
+
+- Without `images` the tool generates a new image (`POST /v1/images/generations`). With `images` — project paths of PNG, JPEG or WebP files — it edits or combines them (`POST /v1/images/edits`, multipart `image[]`).
+- `model` must be an image model of the active key, i.e. a model whose `output_modalities` from `GET /v1/models` include `image` (for example `gpt-image-2` or `grok-imagine-image`). An unknown model is refused before any request, with the list of available ones. Video models are not offered: they use `/v1/videos/generations`.
+- `size` and `quality` are sent only when the agent sets them; otherwise each model uses its own defaults.
+- The result is saved inside the project (`output_path`, default `rurout-image-<timestamp>`); the extension follows the format the model actually returned. Paths outside the project, including through symlinks, are refused.
+- The saved image is returned to the model as an attachment, so the agent can look at the result and iterate.
+- Images are billed like any other image request with your key. The request waits up to 5 minutes.
+- Before the request the tool asks for the `edit` permission on the result path, like OpenCode's own write tool; nothing is sent if the write is refused. Requests use the same domain failover as chat.
+
 ## How it works
 
 The v1 `config` hook registers the `rurout` provider with `@ai-sdk/openai-compatible`, fetches `GET /v1/models` with the active key, preserves the exact IDs returned by the gateway, and fills in context/pricing metadata. The `auth` hook adds `/connect rurout`.
