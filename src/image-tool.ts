@@ -56,9 +56,9 @@ export interface ImageToolResult {
 
 /** Image models are the discovered models whose output is an image (video
  * models have their own endpoint and are excluded). */
-export function imageModelIDs(models: Record<string, { modalities: { output: readonly string[] } }>): string[] {
+export function imageModelIDs(models: Record<string, { modalities?: { output?: unknown } }>): string[] {
   return Object.entries(models)
-    .filter(([, model]) => model.modalities.output.includes("image"))
+    .filter(([, model]) => Array.isArray(model?.modalities?.output) && model.modalities.output.includes("image"))
     .map(([id]) => id);
 }
 
