@@ -163,7 +163,7 @@ export async function runImageTool(
   if (!key) return fail("No active RuRout API key. Connect RuRout first with /connect.");
 
   const root = deps.directory;
-  let sources: { path: string; name: string; mime: string; data: Uint8Array }[];
+  let sources: { path: string; name: string; mime: string; data: Uint8Array<ArrayBuffer> }[];
   let target: string;
   try {
     sources = [];
@@ -172,7 +172,7 @@ export async function runImageTool(
       await checkRealPath(root, absolute);
       const mime = SOURCE_MIME[extname(absolute).toLowerCase()];
       if (!mime) throw new ToolInputError(`${path}: only PNG, JPEG and WebP images can be sent to the model.`);
-      let data: Uint8Array;
+      let data: Uint8Array<ArrayBuffer>;
       try {
         data = new Uint8Array(await readFile(absolute));
       } catch {
