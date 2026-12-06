@@ -45,7 +45,7 @@ source/deps/artifacts в Docker volumes, конечные согласованн
 
 ## Общие правила RuRout (обязательно прочитать первым делом)
 
-Этот репозиторий — часть продукта RuRout и живёт в workspace `ai_router`.
+Этот репозиторий — часть продукта RuRout и живёт в workspace `Project RAI/RuRout` (бывший `ai_router`).
 Перед любой задачей прочитай `../../agent-rules/README.md` и все файлы,
 на которые он ссылается. Ключевое:
 
