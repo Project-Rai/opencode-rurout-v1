@@ -1,4 +1,3 @@
-import { PROVIDER_NAME } from "./constants.js";
 import type { GatewayModel } from "./discovery.js";
 import { displayName, familyOf, isImage, isReasoning, lookup, supportsVision } from "./fallback.js";
 
@@ -68,7 +67,7 @@ export function toV1Model(entry: GatewayModel): V1Model {
     id: entry.id,
     // A server-supplied label is authoritative, including punctuation and suffixes.
     name: nonempty(entry.display_name) ?? nonempty(entry.name)
-      ?? (label.startsWith(PROVIDER_NAME) ? label : `${PROVIDER_NAME} ${label}`),
+      ?? (label.startsWith("RuRout") ? label : `RuRout ${label}`),
     family: familyOf(entry.id),
     reasoning,
     tool_call: typeof entry.supports_tools === "boolean" ? entry.supports_tools : !isImage(entry.id),

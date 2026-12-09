@@ -1,4 +1,4 @@
-import { FALLBACK_CONTEXT, FALLBACK_OUTPUT, PROVIDER_NAME } from "./constants.js";
+import { FALLBACK_CONTEXT, FALLBACK_OUTPUT } from "./constants.js";
 
 export interface FallbackSpec {
   context: number;
@@ -104,7 +104,7 @@ export function familyOf(id: string): string {
   if (id.startsWith("claude-")) return "Claude";
   if (id.startsWith("gemini-")) return "Gemini";
   if (id.startsWith("gpt-")) return "GPT";
-  return PROVIDER_NAME;
+  return "RuRout";
 }
 
 export function isReasoning(id: string): boolean {
@@ -129,7 +129,7 @@ export function canonicalId(id: string): string {
 }
 
 export function modelLabel(canonical: string): string {
-  return `${PROVIDER_NAME} ${displayName(canonical, canonical)}`;
+  return `RuRout ${displayName(canonical, canonical)}`;
 }
 
 export function isImage(id: string): boolean {

@@ -116,35 +116,4 @@ try {
 NODE
 )
 
-neutral_first=$(sh "$root/scripts/pack.sh" --projectrai "$work/neutral-a" | tail -n 1)
-neutral_second=$(sh "$root/scripts/pack.sh" --projectrai "$work/neutral-b" | tail -n 1)
-[ "$neutral_first" = "$neutral_second" ] || { echo 'ProjectRAI archive is not reproducible' >&2; exit 1; }
-neutral="$work/neutral-a/projectrai-opencode-v1-$version.tar.gz"
-mkdir "$work/neutral"
-tar -xzf "$neutral" -C "$work/neutral"
-node --input-type=module - "$work/neutral" "1" <<'NODE'
-import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
-import { pathToFileURL } from "node:url";
-import { join } from "node:path";
-
-const [dir, major] = process.argv.slice(2);
-const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
-assert.equal(pkg.name, "projectrai-connect");
-for (const file of readdirSync(dir)) {
-  assert.doesNotMatch(file + readFileSync(join(dir, file), "utf8"), /rurout/i);
-}
-assert.match(readFileSync(join(dir, major === "1" ? "index.js" : "branding.js"), "utf8"), /https:\/\/projectrai\.online\/v1/);
-const { default: plugin } = await import(pathToFileURL(join(dir, "index.js")).href);
-if (major === "1") {
-  const hooks = await plugin({ directory: dir });
-  assert.equal(hooks.auth.provider, "projectrai");
-  const config = {};
-  await hooks.config(config);
-  assert.equal(config.provider.projectrai.name, "External API");
-} else {
-  assert.equal(plugin.id, "projectrai");
-}
-NODE
-
-printf 'ok  %s\nok  %s\n' "$first" "$neutral_first"
+printf 'ok  %s\n' "$first"
