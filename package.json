@@ -42,6 +42,9 @@
     "typescript": "^5.9.3"
   },
   "overrides": {
-    "zod": "^4.6.6"
+    "zod": "^4.6.6",
+    "cross-spawn": "8.0.0",
+    "effect": "4.2.1",
+    "toml": "5.0.1"
   }
 }
