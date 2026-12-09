@@ -1,10 +1,13 @@
 import type { AuthHook, Config, Hooks, PluginInput } from "@opencode-ai/plugin";
 import { tool } from "@opencode-ai/plugin/tool";
 import {
+  API_KEY_ENV,
+  BASE_URL_ENV,
   DEFAULT_BASE_URLS,
   DOMAIN_SUSPECT_MS,
   PROVIDER_ID,
   PROVIDER_NAME,
+  SHOW_KEY_LABEL,
 } from "./constants.js";
 import { createFailover } from "./failover.js";
 import { fetchGatewayModelsFrom } from "./discovery.js";
@@ -13,18 +16,18 @@ import { toV1Models } from "./model.js";
 import { normalizeKey, providerApiKey, resolveApiKey } from "./auth.js";
 import { IMAGE_TOOL_DESCRIPTION, IMAGE_TOOL_NAME, imageModelIDs, runImageTool } from "./image-tool.js";
 
-interface RuroutOptions {
+interface GatewayOptions {
   baseURL?: string;
 }
 
 type AnyRecord = Record<string, any>;
 
 /**
- * An explicit address (plugin option or RUROUT_BASE_URL) is used as-is, with
+ * An explicit address (plugin option or the configured environment variable) is used as-is, with
  * no failover. Without one, the default domains are tried in order.
  */
-function baseURLsFrom(opts: RuroutOptions): string[] {
-  const explicit = opts.baseURL ?? process.env.RUROUT_BASE_URL;
+function baseURLsFrom(opts: GatewayOptions): string[] {
+  const explicit = opts.baseURL ?? process.env[BASE_URL_ENV];
   if (explicit) return [explicit.replace(/\/$/, "")];
   return DEFAULT_BASE_URLS;
 }
@@ -42,12 +45,12 @@ async function buildModelsForKey(
     await log(
       input,
       "warn",
-      `[rurout] model discovery failed: ${err instanceof Error ? err.message : String(err)}`,
+      `[${PROVIDER_ID}] model discovery failed: ${err instanceof Error ? err.message : String(err)}`,
     );
     return null;
   }
 
-  const keyLabel = await fetchKeyLabel(baseURL, apiKey);
+  const keyLabel = SHOW_KEY_LABEL ? await fetchKeyLabel(baseURL, apiKey) : "";
   const models = toV1Models(live);
   return { models, keyLabel, baseURL };
 }
@@ -58,7 +61,7 @@ async function log(
   message: string,
 ): Promise<void> {
   try {
-    await input.client.app.log({ body: { service: "rurout", level, message } });
+    await input.client.app.log({ body: { service: PROVIDER_ID, level, message } });
   } catch {
     // Logging is best-effort.
   }
@@ -94,7 +97,7 @@ function sanitizeLabel(raw: string): string {
     .join(" ");
 }
 
-async function ruroutPlugin(input: PluginInput, rawOpts?: RuroutOptions): Promise<Hooks> {
+async function gatewayPlugin(input: PluginInput, rawOpts?: GatewayOptions): Promise<Hooks> {
   const baseURLs = baseURLsFrom(rawOpts ?? {});
   // Follows the address that answered discovery, so the image tool uses the
   // same reachable domain as the provider.
@@ -107,13 +110,13 @@ async function ruroutPlugin(input: PluginInput, rawOpts?: RuroutOptions): Promis
     bases: DEFAULT_BASE_URLS,
     suspectMs: DOMAIN_SUSPECT_MS,
     enabled: () => failoverEnabled,
-    onSwitch: (from, to) => void log(input, "info", `[rurout] gateway address switched from ${from} to ${to}`),
+    onSwitch: (from, to) => void log(input, "info", `[${PROVIDER_ID}] gateway address switched from ${from} to ${to}`),
   });
   // Last key seen by the auth loader (/connect) and by model discovery, so
   // tools authenticate exactly like the provider does.
   let connectedKey = "";
   let discoveryKey = "";
-  const activeApiKey = () => discoveryKey || connectedKey || normalizeKey(process.env.RUROUT_API_KEY);
+  const activeApiKey = () => discoveryKey || connectedKey || normalizeKey(process.env[API_KEY_ENV]);
   // Image-output models of the discovered inventory, for the image tool.
   let imageModels: string[] = [];
   return {
@@ -147,7 +150,7 @@ async function ruroutPlugin(input: PluginInput, rawOpts?: RuroutOptions): Promis
       const apiKey = await resolveApiKey(provider);
       discoveryKey = apiKey;
       if (!apiKey) {
-        await log(input, "warn", "[rurout] no API key yet — run /connect rurout, then restart");
+        await log(input, "warn", `[${PROVIDER_ID}] no API key yet — run /connect ${PROVIDER_ID}, then restart`);
         return;
       }
       // Keep discovery, chat and tools on the same resolved credential.
@@ -155,17 +158,17 @@ async function ruroutPlugin(input: PluginInput, rawOpts?: RuroutOptions): Promis
       const built = await buildModelsForKey(input, candidates, apiKey);
       if (!built) return;
       if (built.baseURL !== options.baseURL) {
-        await log(input, "info", `[rurout] gateway address switched to ${built.baseURL}`);
+        await log(input, "info", `[${PROVIDER_ID}] gateway address switched to ${built.baseURL}`);
       }
       options.baseURL = built.baseURL;
       baseURL = built.baseURL;
       // Domains tried before the reachable one just failed: start requests
       // on the one that answered.
       if (failoverEnabled) failover.noteDiscovery(built.baseURL);
-      provider.name = built.keyLabel ? `RuRout ${built.keyLabel}` : PROVIDER_NAME;
+      provider.name = built.keyLabel ? `${PROVIDER_NAME} ${built.keyLabel}` : PROVIDER_NAME;
       provider.models = built.models;
       imageModels = imageModelIDs(built.models);
-      await log(input, "info", `[rurout] discovered ${Object.keys(built.models).length} models`);
+      await log(input, "info", `[${PROVIDER_ID}] discovered ${Object.keys(built.models).length} models`);
     },
 
     auth: {
@@ -178,7 +181,7 @@ async function ruroutPlugin(input: PluginInput, rawOpts?: RuroutOptions): Promis
             {
               type: "text",
               key: "api_key",
-              message: "Enter your rurout API key:",
+              message: `Enter your ${PROVIDER_NAME} API key:`,
               placeholder: "sk-...",
             },
           ],
@@ -194,7 +197,7 @@ async function ruroutPlugin(input: PluginInput, rawOpts?: RuroutOptions): Promis
           const auth = await getAuth();
           const key = providerApiKey(provider)
             || (auth?.type === "api" ? normalizeKey(auth.key) : "")
-            || normalizeKey(process.env.RUROUT_API_KEY);
+            || normalizeKey(process.env[API_KEY_ENV]);
           if (key) {
             connectedKey = key;
             // `fetch` is the provider's transport hook: requests may move to
@@ -212,11 +215,11 @@ async function ruroutPlugin(input: PluginInput, rawOpts?: RuroutOptions): Promis
         description: IMAGE_TOOL_DESCRIPTION,
         args: {
           prompt: tool.schema.string().describe("What to draw, or what to change in the given images."),
-          model: tool.schema.string().describe("RuRout image model ID."),
+          model: tool.schema.string().describe(`${PROVIDER_NAME} image model ID.`),
           images: tool.schema.array(tool.schema.string()).optional().describe("Project paths of PNG, JPEG or WebP images to edit or use as references. Omit to generate a new image."),
           size: tool.schema.string().optional().describe("Image size, e.g. 1024x1024, 1536x1024 or 1024x1536 for GPT image models."),
           quality: tool.schema.string().optional().describe("Image quality, e.g. low, medium, high or auto for GPT image models."),
-          output_path: tool.schema.string().optional().describe("Where to save the image, relative to the project. Defaults to rurout-image-<timestamp> in the project root. The extension follows the format the model returned."),
+          output_path: tool.schema.string().optional().describe(`Where to save the image, relative to the project. Defaults to ${PROVIDER_ID}-image-<timestamp> in the project root. The extension follows the format the model returned.`),
         },
         async execute(args, context) {
           const result = await runImageTool(
@@ -247,4 +250,4 @@ async function ruroutPlugin(input: PluginInput, rawOpts?: RuroutOptions): Promis
   };
 }
 
-export default ruroutPlugin;
+export default gatewayPlugin;

@@ -1,5 +1,5 @@
 /**
- * Request-level domain failover for the RuRout gateway.
+ * Request-level domain failover for the gateway.
  *
  * All default domains are the same server, so a request may move between
  * them, but only when it provably never reached the server: the customer is
@@ -25,7 +25,7 @@
 type FetchFn = (input: any, init?: any) => Promise<Response>;
 
 export interface FailoverOptions {
-  /** Base URLs in priority order, e.g. `https://rurout.com/v1`. */
+  /** Base URLs in priority order, e.g. a URL ending in `/v1`. */
   bases: string[];
   /** Underlying fetch; defaults to the global one, resolved on every call. */
   fetch?: FetchFn;
