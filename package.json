@@ -1,6 +1,6 @@
 {
   "name": "@rurout/opencode-v1",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "description": "OpenCode 1.x provider plugin for RuRout — live model discovery from your gateway key.",
   "author": "rurout",
@@ -42,6 +42,9 @@
     "typescript": "^5.9.3"
   },
   "overrides": {
-    "zod": "^4.6.6"
+    "zod": "^4.6.6",
+    "cross-spawn": "8.0.0",
+    "effect": "4.2.1",
+    "toml": "5.0.1"
   }
 }

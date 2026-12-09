@@ -1,3 +1,4 @@
+import { API_KEY_ENV } from "./constants.js";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
@@ -46,5 +47,5 @@ export async function resolveApiKey(
   env: NodeJS.ProcessEnv = process.env,
   readStored: () => Promise<string> = () => readStoredApiKey(env),
 ): Promise<string> {
-  return providerApiKey(provider) || await readStored() || normalizeKey(env.RUROUT_API_KEY);
+  return providerApiKey(provider) || await readStored() || normalizeKey(env[API_KEY_ENV]);
 }
