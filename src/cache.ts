@@ -1,9 +1,8 @@
-import { PROVIDER_ID } from "./constants.js";
 import { promises as fs } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-export const LEGACY_FILE_CACHE_DIR = join(homedir(), ".cache", `opencode-${PROVIDER_ID}`);
+export const LEGACY_FILE_CACHE_DIR = join(homedir(), ".cache", "opencode-rurout");
 export const LEGACY_FILE_CACHE_PATTERN = /^models-[0-9a-f]+\.json$/i;
 
 export async function purgeLegacyFileCache(log?: (message: string) => void): Promise<number> {
@@ -24,7 +23,7 @@ export async function purgeLegacyFileCache(log?: (message: string) => void): Pro
     }
   }
   if (removed > 0) {
-    log?.(`[${PROVIDER_ID}] removed ${removed} stale model cache file(s) from ~/.cache/opencode-${PROVIDER_ID}`);
+    log?.(`[rurout] removed ${removed} stale model cache file(s) from ~/.cache/opencode-rurout`);
   }
   return removed;
 }
